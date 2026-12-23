@@ -3,7 +3,9 @@
 #include "layer_label.h"
 #include "battery_label.h"
 #include "line_segments.h"
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
 #include "modifier_indicator.h"
+#endif
 #include "output.h"
 
 #include <fonts.h>
@@ -11,7 +13,9 @@
 static struct zmk_widget_layer_label layer_label_widget;
 static struct zmk_widget_battery_label battery_label_widget;
 static struct zmk_widget_line_segments line_segments_widget;
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
 static struct zmk_widget_modifier_indicator modifier_indicator_widget;
+#endif
 static struct zmk_widget_output output_widget;
 
 lv_obj_t *zmk_display_status_screen() {
@@ -32,7 +36,9 @@ lv_obj_t *zmk_display_status_screen() {
     zmk_widget_battery_label_init(&battery_label_widget, screen);
     lv_obj_align(zmk_widget_battery_label_obj(&battery_label_widget), LV_ALIGN_BOTTOM_LEFT, 9, -20);
 
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
     zmk_widget_modifier_indicator_init(&modifier_indicator_widget, screen);
+#endif
 
     zmk_widget_line_segments_set_labels(&line_segments_widget,
                                         zmk_widget_layer_label_obj(&layer_label_widget),

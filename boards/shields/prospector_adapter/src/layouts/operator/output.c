@@ -71,28 +71,46 @@ static void update_output_widget(struct zmk_widget_output *widget) {
     }
 }
 
+// Events are raised outside the display thread. LVGL is not thread safe, so the widgets are only
+// touched from work items on the display queue.
+static void endpoint_changed_work_handler(struct k_work *work) {
+    struct zmk_widget_output *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        update_output_widget(widget);
+    }
+}
+
+static K_WORK_DEFINE(endpoint_changed_work, endpoint_changed_work_handler);
+
 static int endpoint_changed_listener(const zmk_event_t *eh) {
     const struct zmk_endpoint_changed *event = as_zmk_endpoint_changed(eh);
     if (event) {
         struct zmk_endpoint_instance selected = zmk_endpoint_get_selected();
         active_transport = selected.transport;
 
-        struct zmk_widget_output *widget;
-        SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-            update_output_widget(widget);
+        if (zmk_display_is_initialized()) {
+            k_work_submit_to_queue(zmk_display_work_q(), &endpoint_changed_work);
         }
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
+
+static void profile_changed_work_handler(struct k_work *work) {
+    struct zmk_widget_output *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        update_output_widget(widget);
+    }
+}
+
+static K_WORK_DEFINE(profile_changed_work, profile_changed_work_handler);
 
 static int ble_active_profile_changed_listener(const zmk_event_t *eh) {
     const struct zmk_ble_active_profile_changed *event = as_zmk_ble_active_profile_changed(eh);
     if (event) {
         active_profile_index = event->index;
 
-        struct zmk_widget_output *widget;
-        SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-            update_output_widget(widget);
+        if (zmk_display_is_initialized()) {
+            k_work_submit_to_queue(zmk_display_work_q(), &profile_changed_work);
         }
     }
     return ZMK_EV_EVENT_BUBBLE;

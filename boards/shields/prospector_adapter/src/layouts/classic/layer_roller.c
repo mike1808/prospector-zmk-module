@@ -1,5 +1,7 @@
 #include "layer_roller.h"
 
+#include <stdio.h>
+#include <string.h>
 #include <zmk/display.h>
 #include <zmk/events/layer_state_changed.h>
 #include <zmk/event_manager.h>

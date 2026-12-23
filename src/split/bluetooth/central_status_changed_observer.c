@@ -167,8 +167,14 @@ static void split_central_disconnected(struct bt_conn *conn, uint8_t reason) {
 
     LOG_DBG("Disconnected: %s (reason %d)", addr_str, reason);
 
+    // Also called for connections to hosts, which have no slot
+    int slot_idx = psptr_peripheral_slot_index_for_conn(conn);
+    if (slot_idx < 0) {
+        return;
+    }
+
     raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
-        .slot = psptr_peripheral_slot_index_for_conn(conn),
+        .slot = slot_idx,
         .connected = false,
     });
 

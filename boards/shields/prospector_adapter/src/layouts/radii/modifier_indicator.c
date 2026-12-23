@@ -17,6 +17,8 @@
 
 static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
 
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
+
 #define WIN_ICON_SIZE 32
 #define WIN_SQUARE_SIZE 14
 #define WIN_SQUARE_GAP 4
@@ -93,6 +95,8 @@ static void modifier_indicator_update_cb(struct modifier_indicator_state state) 
     }
 }
 
+#endif // CONFIG_PROSPECTOR_SHOW_MODIFIERS
+
 #define PANEL_HEIGHT_FULL 178
 #define PANEL_HEIGHT_COMPACT 148
 
@@ -115,6 +119,8 @@ void zmk_widget_modifier_indicator_set_compact(bool compact) {
         animate_panel_resize(widget->obj, compact ? PANEL_HEIGHT_COMPACT : PANEL_HEIGHT_FULL);
     }
 }
+
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
 
 static struct modifier_indicator_state modifier_indicator_get_state(const zmk_event_t *eh) {
     zmk_mod_flags_t mods = zmk_hid_get_explicit_mods();
@@ -155,6 +161,8 @@ static const int32_t mod_positions[4][2] = {
     {14, 27}, {50, 27}, {14, 64}, {50, 64}
 };
 
+#endif // CONFIG_PROSPECTOR_SHOW_MODIFIERS
+
 int zmk_widget_modifier_indicator_init(struct zmk_widget_modifier_indicator *widget, lv_obj_t *parent) {
     widget->obj = lv_obj_create(parent);
     lv_obj_set_size(widget->obj, 108, 178);
@@ -164,6 +172,7 @@ int zmk_widget_modifier_indicator_init(struct zmk_widget_modifier_indicator *wid
     lv_obj_set_style_border_width(widget->obj, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(widget->obj, 0, LV_PART_MAIN);
 
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
     bool use_symbols = modifier_order_uses_symbols();
     bool is_windows = modifier_order_is_windows();
     for (int i = 0; i < 4; i++) {
@@ -184,9 +193,13 @@ int zmk_widget_modifier_indicator_init(struct zmk_widget_modifier_indicator *wid
         lv_obj_set_pos(widget->mod_labels[i], mod_positions[i][0], mod_positions[i][1]);
     }
 
+#endif
+
     sys_slist_append(&widgets, &widget->node);
 
+#ifdef CONFIG_PROSPECTOR_SHOW_MODIFIERS
     widget_modifier_indicator_init();
+#endif
 
     return 0;
 }

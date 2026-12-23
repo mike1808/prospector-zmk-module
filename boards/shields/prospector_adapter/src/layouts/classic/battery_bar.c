@@ -5,6 +5,7 @@
 #include <zmk/ble.h>
 #include <zmk/events/battery_state_changed.h>
 #include <zmk/events/split_central_status_changed.h>
+#include <peripheral_status.h>
 #include <zmk/event_manager.h>
 
 #include <fonts.h>
@@ -90,61 +91,35 @@ static void set_battery_bar_connected(lv_obj_t *widget_obj, struct connection_up
     }
 }
 
-void battery_bar_battery_update_cb(struct battery_update_state state) {
-    struct zmk_widget_battery_bar *widget;
-    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-        set_battery_bar_value(widget->obj, state, widget->initialized);
+static void battery_bar_update_cb(struct peripheral_status status) {
+    // Matches what zmk_widget_battery_bar_init() draws. Only changes are applied, so that an
+    // update for one peripheral does not restart the animations of the others.
+    static struct peripheral_status shown;
+
+    for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT; i++) {
+        struct battery_update_state battery = {.source = i, .level = status.level[i]};
+        struct connection_update_state connection = {.source = i, .connected = status.connected[i]};
+        bool connection_changed = status.connected[i] != shown.connected[i];
+        bool level_changed = status.level[i] != shown.level[i];
+
+        struct zmk_widget_battery_bar *widget;
+        SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+            if (connection_changed) {
+                set_battery_bar_connected(widget->obj, connection, widget->initialized);
+            }
+            if (connection_changed || level_changed) {
+                set_battery_bar_value(widget->obj, battery, widget->initialized);
+            }
+        }
     }
+
+    shown = status;
 }
 
-static struct battery_update_state battery_bar_get_battery_state(const zmk_event_t *eh) {
-    if (eh == NULL) {
-        return (struct battery_update_state){.source = 0, .level = 0};
-    }
-
-    const struct zmk_peripheral_battery_state_changed *bat_ev =
-        as_zmk_peripheral_battery_state_changed(eh);
-    if (bat_ev == NULL) {
-        return (struct battery_update_state){.source = 0, .level = 0};
-    }
-
-    return (struct battery_update_state){
-        .source = bat_ev->source,
-        .level = bat_ev->state_of_charge,
-    };
-}
-
-void battery_bar_connection_update_cb(struct connection_update_state state) {
-    struct zmk_widget_battery_bar *widget;
-    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-        set_battery_bar_connected(widget->obj, state, widget->initialized);
-    }
-}
-
-static struct connection_update_state battery_bar_get_connection_state(const zmk_event_t *eh) {
-    if (eh == NULL) {
-        return (struct connection_update_state){.source = 0, .connected = false};
-    }
-
-    const struct zmk_split_central_status_changed *conn_ev =
-        as_zmk_split_central_status_changed(eh);
-    if (conn_ev == NULL) {
-        return (struct connection_update_state){.source = 0, .connected = false};
-    }
-
-    return (struct connection_update_state){
-        .source = conn_ev->slot,
-        .connected = conn_ev->connected,
-    };
-}
-
-ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_battery, struct battery_update_state,
-                            battery_bar_battery_update_cb, battery_bar_get_battery_state);
-ZMK_SUBSCRIPTION(widget_battery_bar_battery, zmk_peripheral_battery_state_changed);
-
-ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_connection, struct connection_update_state,
-                            battery_bar_connection_update_cb, battery_bar_get_connection_state);
-ZMK_SUBSCRIPTION(widget_battery_bar_connection, zmk_split_central_status_changed);
+ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar, struct peripheral_status, battery_bar_update_cb,
+                            peripheral_status_get);
+ZMK_SUBSCRIPTION(widget_battery_bar, zmk_peripheral_battery_state_changed);
+ZMK_SUBSCRIPTION(widget_battery_bar, zmk_split_central_status_changed);
 
 int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t *parent) {
     widget->obj = lv_obj_create(parent);
@@ -204,8 +179,7 @@ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t 
 
     sys_slist_append(&widgets, &widget->node);
     widget->initialized = true;
-    widget_battery_bar_connection_init();
-    widget_battery_bar_battery_init();
+    widget_battery_bar_init();
 
     return 0;
 }

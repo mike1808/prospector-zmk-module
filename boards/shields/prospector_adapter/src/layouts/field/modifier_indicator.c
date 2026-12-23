@@ -82,13 +82,9 @@ static lv_obj_t *create_win_icon(lv_obj_t *parent) {
             lv_obj_set_size(square, WIN_SQUARE_SIZE, WIN_SQUARE_SIZE);
             lv_obj_set_pos(square, col * (WIN_SQUARE_SIZE + WIN_SQUARE_GAP),
                            row * (WIN_SQUARE_SIZE + WIN_SQUARE_GAP));
-#ifdef CONFIG_PROSPECTOR_SHOW_INACTIVE_MODIFIERS
+            // Hiding is done with the opacity of the container
             lv_obj_set_style_bg_color(square, lv_color_hex(0x404040), LV_PART_MAIN);
             lv_obj_set_style_bg_opa(square, LV_OPA_COVER, LV_PART_MAIN);
-#else
-            lv_obj_set_style_bg_color(square, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-            lv_obj_set_style_bg_opa(square, LV_OPA_TRANSP, LV_PART_MAIN);
-#endif
             lv_obj_set_style_border_width(square, 0, LV_PART_MAIN);
             lv_obj_set_style_radius(square, 2, LV_PART_MAIN);
             lv_obj_set_style_pad_all(square, 0, LV_PART_MAIN);

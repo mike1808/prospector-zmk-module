@@ -56,7 +56,7 @@ static void set_output_visible(bool visible) {
 static void profile_display_timeout_handler(struct k_work *work) {
     if (active_transport != ZMK_TRANSPORT_BLE) {
         set_output_visible(false);
-        k_work_reschedule(&battery_bar_uncompact_work, BATTERY_BAR_DELAY);
+        k_work_reschedule_for_queue(zmk_display_work_q(), &battery_bar_uncompact_work, BATTERY_BAR_DELAY);
     }
 }
 
@@ -139,53 +139,71 @@ static void profile_refresh_handler(struct k_work *work) {
     set_output_visible(true);
 }
 
+// Events are raised outside the display thread. LVGL is not thread safe, so the widgets are only
+// touched from work items on the display queue.
+static void endpoint_changed_work_handler(struct k_work *work) {
+    k_work_cancel_delayable(&profile_refresh_work);
+
+    if (active_transport == ZMK_TRANSPORT_BLE) {
+        k_work_cancel_delayable(&profile_display_timeout_work);
+        if (!output_visible) {
+            zmk_widget_battery_bar_set_compact(true);
+            k_work_reschedule_for_queue(zmk_display_work_q(), &output_fade_in_work, BATTERY_BAR_DELAY);
+        }
+    } else {
+        if (!output_visible) {
+            zmk_widget_battery_bar_set_compact(true);
+            k_work_reschedule_for_queue(zmk_display_work_q(), &output_fade_in_work, BATTERY_BAR_DELAY);
+        }
+        k_work_reschedule_for_queue(zmk_display_work_q(), &profile_display_timeout_work, PROFILE_DISPLAY_TIMEOUT);
+    }
+
+    struct zmk_widget_output *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        update_output_widget(widget, active_profile_index);
+    }
+}
+
+static K_WORK_DEFINE(endpoint_changed_work, endpoint_changed_work_handler);
+
 static int endpoint_changed_listener(const zmk_event_t *eh) {
     const struct zmk_endpoint_changed *event = as_zmk_endpoint_changed(eh);
     if (event) {
         struct zmk_endpoint_instance selected = zmk_endpoint_get_selected();
         active_transport = selected.transport;
 
-        k_work_cancel_delayable(&profile_refresh_work);
-
-        if (active_transport == ZMK_TRANSPORT_BLE) {
-            k_work_cancel_delayable(&profile_display_timeout_work);
-            if (!output_visible) {
-                zmk_widget_battery_bar_set_compact(true);
-                k_work_reschedule(&output_fade_in_work, BATTERY_BAR_DELAY);
-            }
-        } else {
-            if (!output_visible) {
-                zmk_widget_battery_bar_set_compact(true);
-                k_work_reschedule(&output_fade_in_work, BATTERY_BAR_DELAY);
-            }
-            k_work_reschedule(&profile_display_timeout_work, PROFILE_DISPLAY_TIMEOUT);
-        }
-
-        struct zmk_widget_output *widget;
-        SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-            update_output_widget(widget, active_profile_index);
+        if (zmk_display_is_initialized()) {
+            k_work_submit_to_queue(zmk_display_work_q(), &endpoint_changed_work);
         }
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
+
+static void profile_changed_work_handler(struct k_work *work) {
+    if (output_visible) {
+        set_output_visible(false);
+        k_work_reschedule_for_queue(zmk_display_work_q(), &profile_refresh_work, FADE_DURATION);
+    } else {
+        struct zmk_widget_output *widget;
+        SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+            update_output_widget(widget, active_profile_index);
+        }
+        zmk_widget_battery_bar_set_compact(true);
+        k_work_reschedule_for_queue(zmk_display_work_q(), &output_fade_in_work, BATTERY_BAR_DELAY);
+    }
+    k_work_reschedule_for_queue(zmk_display_work_q(), &profile_display_timeout_work, PROFILE_DISPLAY_TIMEOUT);
+}
+
+static K_WORK_DEFINE(profile_changed_work, profile_changed_work_handler);
 
 static int ble_active_profile_changed_listener(const zmk_event_t *eh) {
     const struct zmk_ble_active_profile_changed *event = as_zmk_ble_active_profile_changed(eh);
     if (event) {
         active_profile_index = event->index;
 
-        if (output_visible) {
-            set_output_visible(false);
-            k_work_reschedule(&profile_refresh_work, FADE_DURATION);
-        } else {
-            struct zmk_widget_output *widget;
-            SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
-                update_output_widget(widget, active_profile_index);
-            }
-            zmk_widget_battery_bar_set_compact(true);
-            k_work_reschedule(&output_fade_in_work, BATTERY_BAR_DELAY);
+        if (zmk_display_is_initialized()) {
+            k_work_submit_to_queue(zmk_display_work_q(), &profile_changed_work);
         }
-        k_work_reschedule(&profile_display_timeout_work, PROFILE_DISPLAY_TIMEOUT);
     }
     return ZMK_EV_EVENT_BUBBLE;
 }

@@ -59,6 +59,11 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define NOISE_SPATIAL_X_SCALE   0.5f    // X-coordinate scale for opacity noise
 #define NOISE_SPATIAL_Y_SCALE   0.5f    // Y-coordinate scale for opacity noise
 
+// Wrap the animation clocks before float precision runs out. Both are whole periods of every
+// sine they feed, so the wrap is not visible.
+#define LINES_TIME_WRAP         (500.0f * TWO_PI)
+#define IDLE_WOBBLE_TIME_WRAP   (2.0f * TWO_PI)
+
 #define TIMER_PERIOD_30HZ       33      // Timer period for 30Hz updates (ms)
 #define TIMER_PERIOD_15HZ       66      // Timer period for 15Hz updates (ms)
 #define TIMER_PERIOD_2HZ        500     // Timer period for 2Hz idle wobble (ms)
@@ -265,9 +270,15 @@ static void lines_update(void) {
     if (current_wpm > 0 || idle_ms < INTENSITY_DECAY_MS / 10) {
         float speed = ANIM_BASE_SPEED + (current_wpm / (float)CONFIG_PROSPECTOR_ANIMATION_WPM_REFERENCE) * ANIM_WPM_SPEED_MULTIPLIER;
         lines_time += speed * delta_time * 60.0f;
+        if (lines_time >= LINES_TIME_WRAP) {
+            lines_time -= LINES_TIME_WRAP;
+        }
     }
 
     idle_wobble_time += ANIM_IDLE_WOBBLE_SPEED * delta_time * 60.0f;
+    if (idle_wobble_time >= IDLE_WOBBLE_TIME_WRAP) {
+        idle_wobble_time -= IDLE_WOBBLE_TIME_WRAP;
+    }
 
     decay_param_t flow_state = {flow, flow_at_stop, 0};
     flow_state = compute_decay_param(flow_state, current_wpm, idle_ms, FLOW_DECAY_MS);
